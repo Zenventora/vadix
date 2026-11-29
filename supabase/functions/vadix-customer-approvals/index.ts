@@ -60,6 +60,14 @@ Deno.serve(async (req: Request) => {
     const input = await req.json();
     const action = String(input.action || "");
 
+    if (action === "customer-sites") {
+      const sites = await db(
+        "vadix_customer_sites?account_user_id=eq." + encodeURIComponent(user.id) + "&order=created_at.asc&select=id,customer_name,customer_email,website_url,provider,repository_owner,repository_name,repository_branch,project_root",
+        "GET"
+      );
+      return reply(200, { sites: sites || [] });
+    }
+
     if (action === "save-site") {
       const site = input.site || {};
       const websiteUrl = String(site.website_url || "");
