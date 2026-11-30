@@ -5,6 +5,7 @@ import { getZenVentoraAccount } from "./lib/zenventora-account";
 import { commitRepositoryChanges, listAccessibleRepositories, listRepositoryFiles, parseRepositoryUrl, rawBaseUrl, readRepositoryFile } from "./lib/git";
 import type { AccessibleRepository, GitProvider, LoadedFile, RepoFile, RepoInfo } from "./lib/git";
 import { detectFramework } from "./lib/frameworkAdapters";
+import CustomerPortal from "./CustomerPortal";
 
 type SelectedElement = { id: string; tag: string; text: string; href: string; src: string; alt: string; color: string; backgroundColor: string; fontSize: string; margin: string; padding: string; width: string; textAlign: string };
 type Notice = { kind: "ok" | "error" | "info"; text: string } | null;
@@ -702,6 +703,8 @@ function writeSafePreviewWindow(previewWindow: Window, html: string) {
   if (!accountReady) {
     return <div className="zv-account-gate"><div className="zv-account-gate-card"><h1>Checking ZenVentora account…</h1><p>Verifying your common account session before opening VADIX.</p></div></div>;
   }
+
+  if (user) return <CustomerPortal user={user} />;
 
   if (user && !repo && !currentFile && ( !onboardingDone || customerPath !== "existing")) {
     const finishOnboarding = () => {
