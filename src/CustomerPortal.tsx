@@ -38,7 +38,13 @@ export default function CustomerPortal({ user }: { user: any }) {
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Site | null>(null);
   const [files, setFiles] = useState<Array<{path:string;size:number}>>([]);
-  const [selectedFile, setSelectedFile] = useState("");\n  const [fileContent, setFileContent] = useState("");\n  const [originalContent, setOriginalContent] = useState("");\n  const [viewport, setViewport] = useState("desktop");\n  const [editorBusy, setEditorBusy] = useState(false);\n  const frameRef = useRef<HTMLIFrameElement>(null);\n  const pendingHtml = useRef<((html:string)=>void)|null>(null);
+  const [selectedFile, setSelectedFile] = useState("");
+  const [fileContent, setFileContent] = useState("");
+  const [originalContent, setOriginalContent] = useState("");
+  const [viewport, setViewport] = useState("desktop");
+  const [editorBusy, setEditorBusy] = useState(false);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const pendingHtml = useRef<((html:string)=>void)|null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
