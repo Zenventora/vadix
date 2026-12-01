@@ -1,0 +1,18 @@
+name: VADIX editor integration build
+on:
+  push:
+    branches:
+      - feature/vadix-editor-integration
+  pull_request:
+    branches:
+      - main
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install # install dependencies
+      - run: npm run build
