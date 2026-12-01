@@ -67,7 +67,7 @@ async function ownedSite(siteId: string, email: string) {
 
 function safeRepoPath(value: unknown) {
   const path = String(value || "").replace(/^\\/+/, "");
-  if (!path || path.includes("..") || path.includes("\\\\") || path.startsWith(".git/") ||
+  if (!path || path.includes("..") || path.includes("\\") || path.startsWith(".git/") ||
       !/^[a-zA-Z0-9_./@ -]+$/.test(path)) throw new Error("Invalid website file path");
   if (!/\\.(html?|css|js|json|svg|png|jpe?g|webp|gif|ico|woff2?|ttf)$/i.test(path)) {
     throw new Error("This file type is not available in the customer editor");
