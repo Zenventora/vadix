@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getZenVentoraAccount } from "./lib/zenventora-account";
 
 const API_URL = "https://zcqncbdfurhlnspzziyd.supabase.co/functions/v1/vadix-customer-approvals";
@@ -36,7 +36,7 @@ export default function CustomerPortal({ user }: { user: any }) {
   const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [selected, setSelected] = useState<Site | null>(null);
+  const [selected, setSelected] = useState<Site | null>(null);\n  const [files, setFiles] = useState<Array<{path:string;size:number}>>([]);\n  const [selectedFile, setSelectedFile] = useState("");\n  const [fileContent, setFileContent] = useState("");\n  const [originalContent, setOriginalContent] = useState("");\n  const [viewport, setViewport] = useState("desktop");\n  const [editorBusy, setEditorBusy] = useState(false);\n  const frameRef = useRef<HTMLIFrameElement>(null);\n  const pendingHtml = useRef<((html:string)=>void)|null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
@@ -54,6 +54,77 @@ export default function CustomerPortal({ user }: { user: any }) {
   }, [admin]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  useEffect(() => {
+    const handler = (event: MessageEvent) => {
+      if (event.source !== frameRef.current?.contentWindow) return;
+      if (event.data?.type === "vadix-html" && pendingHtml.current) {
+        pendingHtml.current(String(event.data.html || ""));
+        pendingHtml.current = null;
+      }
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, []);
+
+  async function openSite(site: Site) {
+    setSelected(site); setFiles([]); setSelectedFile(""); setFileContent(""); setOriginalContent("");
+    setEditorBusy(true); setError("");
+    try {
+      const result = await callApi("list-files", { site_id: site.id });
+      setFiles(Array.isArray(result.files) ? result.files : []);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not load assigned website files."); }
+    finally { setEditorBusy(false); }
+  }
+
+  async function openFile(path: string) {
+    if (!selected) return;
+    setEditorBusy(true); setError("");
+    try {
+      const result = await callApi("read-file", { site_id: selected.id, file_path: path });
+      setSelectedFile(path); setFileContent(result.content || ""); setOriginalContent(result.original_content || "");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not open website page."); }
+    finally { setEditorBusy(false); }
+  }
+
+  function previewHtml(content: string) {
+    const runtime = `<script id="__vadix_editor_runtime">
+      document.addEventListener("DOMContentLoaded", function () {
+        document.body.contentEditable = "true";
+        document.body.style.outline = "2px dashed #94a3b8";
+      });
+      window.addEventListener("message", function (event) {
+        if (event.data && event.data.type === "vadix-get-html") {
+          document.body.contentEditable = "false";
+          var clone = document.documentElement.cloneNode(true);
+          var runtime = clone.querySelector("#__vadix_editor_runtime");
+          if (runtime) runtime.remove();
+          var body = clone.querySelector("body");
+          if (body) { body.removeAttribute("contenteditable"); body.removeAttribute("style"); }
+          parent.postMessage({ type: "vadix-html", html: "<!doctype html>\\n" + clone.outerHTML }, "*");
+          document.body.contentEditable = "true";
+        }
+      });
+    </script>`;
+    if (/<\\/body>/i.test(content)) return content.replace(/<\\/body>/i, runtime + "</body>");
+    return content + runtime;
+  }
+
+  async function savePersistentDraft() {
+    if (!selected || !selectedFile) return;
+    setEditorBusy(true); setError(""); setNotice("");
+    try {
+      const html = await new Promise<string>((resolve, reject) => {
+        if (!frameRef.current?.contentWindow) return reject(new Error("Preview is not ready"));
+        pendingHtml.current = resolve;
+        frameRef.current.contentWindow.postMessage({ type: "vadix-get-html" }, "*");
+        window.setTimeout(() => { if (pendingHtml.current) { pendingHtml.current = null; reject(new Error("Could not read edited page")); } }, 3000);
+      });
+      await callApi("save-draft", { site_id: selected.id, file_path: selectedFile, content: html });
+      setFileContent(html); setNotice("Draft saved securely on the server. It will remain available after refresh.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not save draft."); }
+    finally { setEditorBusy(false); }
+  }
 
   async function updateRequest(row: RequestRow, status: "in_review" | "approved" | "rejected") {
     setWorkingId(row.id); setError(""); setNotice("");
@@ -102,13 +173,34 @@ export default function CustomerPortal({ user }: { user: any }) {
           {!sites.length ? <p style={{color:"#64748b"}}>No website is assigned to this account. Please contact sales@zenventora.in.</p> :
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:14}}>{sites.map(site=><article key={site.id} style={{border:"1px solid #e2e8f0",borderRadius:12,padding:18}}>
               <b>{site.customer_name}</b><p style={{margin:"8px 0",color:"#64748b",fontSize:13}}>{site.website_url}</p>
-              <button className="button primary" onClick={()=>setSelected(site)}>Open assigned website</button>
+              <button className="button primary" onClick={()=>void openSite(site)}>Open assigned website</button>
             </article>)}</div>}
           {selected && <div style={{marginTop:18,border:"1px solid #cbd5e1",borderRadius:12,padding:16}}>
-            <b>{selected.customer_name}</b><p>{selected.website_url}</p>
-            <p style={{color:"#64748b",fontSize:13}}>Assigned source: {selected.repository_owner}/{selected.repository_name} · {selected.repository_branch}</p>
-            <p style={{color:"#b45309",fontSize:13}}>Visual editor connection is the next integration step. Direct customer Git access and Push Live are not exposed in this portal.</p>
-            <button className="button subtle" onClick={()=>setSelected(null)}>Close</button>
+            <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}>
+              <div><b>{selected.customer_name}</b><p style={{margin:"6px 0"}}>{selected.website_url}</p><small style={{color:"#64748b"}}>Assigned repository: {selected.repository_owner}/{selected.repository_name} · {selected.repository_branch}</small></div>
+              <button className="button subtle" onClick={()=>{setSelected(null);setSelectedFile("");}}>Close editor</button>
+            </div>
+            {editorBusy && <p style={{color:"#64748b"}}>Loading…</p>}
+            <div style={{display:"grid",gridTemplateColumns:"minmax(180px,240px) 1fr",gap:12,marginTop:16}}>
+              <div style={{border:"1px solid #e2e8f0",borderRadius:10,padding:10,maxHeight:420,overflow:"auto"}}>
+                <b style={{fontSize:13}}>Website pages & assets</b>
+                {files.filter(file=>/\\.html?$/i.test(file.path)).map(file=><button key={file.path} className="button subtle full" style={{marginTop:7,textAlign:"left"}} onClick={()=>void openFile(file.path)}>{file.path}</button>)}
+                {!files.length && !editorBusy && <p style={{fontSize:12,color:"#64748b"}}>No editable files returned.</p>}
+              </div>
+              <div style={{minWidth:0}}>
+                {selectedFile ? <>
+                  <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
+                    <b style={{fontSize:13,marginRight:"auto"}}>{selectedFile}</b>
+                    {["desktop","tablet","mobile"].map(mode=><button key={mode} className="button subtle small" onClick={()=>setViewport(mode)} aria-pressed={viewport===mode}>{mode}</button>)}
+                    <button className="button primary small" disabled={editorBusy} onClick={()=>void savePersistentDraft()}>Save Draft</button>
+                  </div>
+                  <div style={{border:"1px solid #cbd5e1",borderRadius:10,overflow:"hidden",background:"#f8fafc"}}>
+                    <iframe ref={frameRef} title="Website visual editor" sandbox="allow-scripts" srcDoc={previewHtml(fileContent)} style={{display:"block",width:viewport==="mobile"?375:viewport==="tablet"?768:"100%",maxWidth:"100%",height:520,margin:"0 auto",border:0,background:"#fff"}} />
+                  </div>
+                  <small style={{color:"#64748b"}}>Basic visual text editing is enabled in the isolated preview. Use Save Draft to persist changes on the VADIX server. No customer Git access or live publishing.</small>
+                </> : <p style={{color:"#64748b"}}>Choose an HTML page to open it in the visual editor.</p>}
+              </div>
+            </div>
           </div>}
         </div>}
     </section>
