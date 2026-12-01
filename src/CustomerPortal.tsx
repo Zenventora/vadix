@@ -36,7 +36,8 @@ export default function CustomerPortal({ user }: { user: any }) {
   const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [selected, setSelected] = useState<Site | null>(null);\n  const [files, setFiles] = useState<Array<{path:string;size:number}>>([]);\n  const [selectedFile, setSelectedFile] = useState("");\n  const [fileContent, setFileContent] = useState("");\n  const [originalContent, setOriginalContent] = useState("");\n  const [viewport, setViewport] = useState("desktop");\n  const [editorBusy, setEditorBusy] = useState(false);\n  const frameRef = useRef<HTMLIFrameElement>(null);\n  const pendingHtml = useRef<((html:string)=>void)|null>(null);
+  const [selected, setSelected] = useState<Site | null>(null);
+  const [files, setFiles] = useState<Array<{path:string;size:number}>>([]);\n  const [selectedFile, setSelectedFile] = useState("");\n  const [fileContent, setFileContent] = useState("");\n  const [originalContent, setOriginalContent] = useState("");\n  const [viewport, setViewport] = useState("desktop");\n  const [editorBusy, setEditorBusy] = useState(false);\n  const frameRef = useRef<HTMLIFrameElement>(null);\n  const pendingHtml = useRef<((html:string)=>void)|null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
@@ -106,7 +107,7 @@ export default function CustomerPortal({ user }: { user: any }) {
         }
       });
     </script>`;
-    if (/<\\/body>/i.test(content)) return content.replace(/<\\/body>/i, runtime + "</body>");
+    if (/<\/body>/i.test(content)) return content.replace(/<\/body>/i, runtime + "</body>");
     return content + runtime;
   }
 
