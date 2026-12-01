@@ -66,10 +66,10 @@ async function ownedSite(siteId: string, email: string) {
 }
 
 function safeRepoPath(value: unknown) {
-  const path = String(value || "").replace(/^\\/+/, "");
+  const path = String(value || "").replace(/^\/+/, "");
   if (!path || path.includes("..") || path.includes("\\") || path.startsWith(".git/") ||
       !/^[a-zA-Z0-9_./@ -]+$/.test(path)) throw new Error("Invalid website file path");
-  if (!/\\.(html?|css|js|json|svg|png|jpe?g|webp|gif|ico|woff2?|ttf)$/i.test(path)) {
+  if (!/\.(html?|css|js|json|svg|png|jpe?g|webp|gif|ico|woff2?|ttf)$/i.test(path)) {
     throw new Error("This file type is not available in the customer editor");
   }
   return path;
@@ -119,14 +119,14 @@ Deno.serve(async (req: Request) => {
       const owner = encodeURIComponent(site.repository_owner);
       const repo = encodeURIComponent(site.repository_name);
       const branch = encodeURIComponent(site.repository_branch || "main");
-      const root = String(site.project_root || "").replace(/^\\/+|\\/+$/g, "");
+      const root = String(site.project_root || "").replace(/^\/+|\/+$/g, "");
       const tree = await githubRequest("/repos/" + owner + "/" + repo + "/git/trees/" + branch + "?recursive=1");
       if (tree.truncated) return reply(413, { error: "Repository is too large to browse in one request" });
       const prefix = root ? root + "/" : "";
       const editable = (tree.tree || []).filter((item: any) => item.type === "blob" &&
         String(item.path).startsWith(prefix) &&
-        /\\.(html?|css|js|svg|png|jpe?g|webp|gif|ico|woff2?|ttf)$/i.test(item.path) &&
-        !/(^|\\/)(node_modules|vendor|\.git|dist|build)(\\/|$)/i.test(item.path));
+        /\.(html?|css|js|svg|png|jpe?g|webp|gif|ico|woff2?|ttf)$/i.test(item.path) &&
+        !/(^|\/)(node_modules|vendor|\.git|dist|build)(\/|$)/i.test(item.path));
       if (action === "list-files") {
         return reply(200, { files: editable.map((item: any) => ({
           path: item.path.slice(prefix.length), size: item.size || 0
@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
         const file = await githubRequest("/repos/" + owner + "/" + repo + "/contents/" +
           fullPath.split("/").map(encodeURIComponent).join("/") + "?ref=" + branch);
         if (file.type !== "file" || !file.content) return reply(404, { error: "File not found" });
-        const content = new TextDecoder().decode(Uint8Array.from(atob(file.content.replace(/\\s/g, "")), c => c.charCodeAt(0)));
+        const content = new TextDecoder().decode(Uint8Array.from(atob(file.content.replace(/\s/g, "")), c => c.charCodeAt(0)));
         const draftRows = await db("vadix_customer_drafts?site_id=eq." + encodeURIComponent(site.id) +
           "&account_user_id=eq." + encodeURIComponent(user.id) +
           "&file_path=eq." + encodeURIComponent(path) + "&select=content,updated_at", "GET");
